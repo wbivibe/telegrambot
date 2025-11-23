@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <title>Neo Roulette</title>
+    <style>
+        :root { --main-color: #ff0055; --bg-color: #121212; --text-color: #fff; }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        h1 { margin-top: 20px; font-size: 24px; text-shadow: 0 0 10px var(--main-color); }
+        
+        /* Рулетка */
+        .wheel-container {
+            position: relative;
+            width: 300px;
+            height: 300px;
+            margin: 20px auto;
+        }
+        .wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 5px solid #fff;
+            background: conic-gradient(
+                red 0deg 18deg, black 18deg 36deg, red 36deg 54deg, black 54deg 72deg,
+                red 72deg 90deg, black 90deg 108deg, red 108deg 126deg, black 126deg 144deg,
+                red 144deg 162deg, black 162deg 180deg, red 180deg 198deg, black 198deg 216deg,
+                red 216deg 234deg, black 234deg 252deg, red 252deg 270deg, black 270deg 288deg,
+                red 288deg 306deg, black 306deg 324deg, red 324deg 342deg, black 342deg 359deg,
+                green 359deg 360deg
+            );
+            transition: transform 4s cubic-bezier(0.25, 0.1, 0.25, 1);
+            box-shadow: 0 0 20px rgba(255, 0, 85, 0.5);
+        }
+        .pointer {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0; 
+            height: 0; 
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            border-top: 20px solid yellow;
+            z-index: 10;
+        }
+
+        /* Интерфейс ставок */
+        .controls { width: 90%; max-width: 400px; background: #1e1e1e; padding: 20px; border-radius: 15px; text-align: center; }
+        .balance { font-size: 20px; margin-bottom: 15px; color: #00ff88; }
+        .bet-input {
+            background: #333; border: 1px solid #444; color: #fff; padding: 10px;
+            width: 60%; border-radius: 5px; font-size: 18px; text-align: center;
+        }
+        .btn-spin {
+            background: var(--main-color); color: white; border: none; padding: 12px 30px;
+            font-size: 18px; border-radius: 25px; margin-top: 15px; cursor: pointer;
+            box-shadow: 0 4px 15px rgba(255, 0, 85, 0.4); width: 100%;
+        }
+        .btn-spin:disabled { background: #555; cursor: not-allowed; box-shadow: none; }
+        
+        /* Выбор цвета */
+        .bet-types { display: flex; justify-content: space-between; margin: 10px 0; }
+        .b-btn { flex: 1; margin: 0 5px; padding: 10px; border: 2px solid transparent; border-radius: 5px; cursor: pointer; }
+        .b-red { background: red; }
+        .b-black { background: #333; }
+        .b-green { background: green; }
+        .selected { border-color: yellow; transform: scale(1.05); }
+    </style>
+</head>
+<body>
+    <h1>🔥 Neo Roulette</h1>
+    
+    <div class="wheel-container">
+        <div class="pointer"></div>
+        <div class="wheel" id="wheel"></div>
+    </div>
+
+    <div class="controls">
+        <div class="balance">Баланс: <span id="balance-display">Загрузка...</span> 💰</div>
+        
+        <div class="bet-types">
+            <button class="b-btn b-red" onclick="selectColor('red')">🔴 x2</button>
+            <button class="b-btn b-green" onclick="selectColor('green')">🟢 x14</button>
+            <button class="b-btn b-black" onclick="selectColor('black')">⚫ x2</button>
+        </div>
+        
+        <input type="number" id="bet-amount" class="bet-input" placeholder="Сумма" value="100">
+        <button class="btn-spin" id="spin-btn" onclick="spin()">Крутить!</button>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        // Получаем UserID из URL (для демо). В реале лучше брать initData
+        const urlParams = new URLSearchParams(window.location.search);
+        const userId = urlParams.get('uid');
+
+        // Эмуляция баланса (в реале нужно тянуть API запрос к боту или передавать в URL)
+        // Для простоты демо мы не делаем fetch к базе, а верим, что у юзера есть деньги
+        // Результат отправим обратно в бота.
+        let balance = 1000; 
+        document.getElementById('balance-display').innerText = balance;
+
+        let selectedColor = null;
+        
+        function selectColor(color) {
+            selectedColor = color;
+            document.querySelectorAll('.b-btn').forEach(b => b.classList.remove('selected'));
+            document.querySelector(`.b-${color}`).classList.add('selected');
+        }
+
+        function spin() {
+            const bet = parseInt(document.getElementById('bet-amount').value);
+            if (!selectedColor) return tg.showAlert("Выберите цвет!");
+            if (isNaN(bet) || bet <= 0) return tg.showAlert("Неверная ставка!");
+            
+            // Блокируем кнопку
+            const btn = document.getElementById('spin-btn');
+            btn.disabled = true;
+            
+            // Случайный угол вращения (минимум 3 оборота)
+            const randomDeg = Math.floor(3000 + Math.random() * 3000); 
+            const wheel = document.getElementById('wheel');
+            wheel.style.transform = `rotate(${randomDeg}deg)`;
+
+            // Вычисляем результат через 4 секунды (время анимации)
+            setTimeout(() => {
+                // Нормализуем угол (360)
+                const actualDeg = randomDeg % 360;
+                // Определяем цвет (упрощенная логика секторов для демо)
+                // 0-10: Зеро, Чет/нечет и т.д. - тут рандомизировано для CSS градиента
+                let resultColor = 'black';
+                if (actualDeg < 18 || (actualDeg > 350)) resultColor = 'green'; // Шанс зеленый
+                else if (actualDeg % 2 === 0) resultColor = 'red';
+                else resultColor = 'black';
+
+                // Проверка выигрыша
+                let winAmount = 0;
+                if (selectedColor === resultColor) {
+                    const multiplier = (resultColor === 'green') ? 14 : 2;
+                    winAmount = bet * multiplier;
+                    tg.showAlert(`Выпал ${resultColor}! Вы выиграли ${winAmount} 💰`);
+                } else {
+                    tg.showAlert(`Выпал ${resultColor || 'другой'}. Вы проиграли.`);
+                }
+
+                // Отправка данных боту
+                const data = JSON.stringify({
+                    action: "spin_result",
+                    bet: bet,
+                    win: winAmount
+                });
+                
+                tg.sendData(data);
+                btn.disabled = false;
+                
+            }, 4000);
+        }
+    </script>
+</body>
+</html>
